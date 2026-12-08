@@ -235,7 +235,7 @@ At the end of the demo, stop the web process and close its temporary firewall ru
 
 ## Run the demo
 
-1. Select **Import graph**. Choose an HDFS URI or upload the single small file [example.nt](examples/example.nt).
+1. Select **Load Your Graph-Database**. Choose an HDFS URI or upload the single small file [example.nt](examples/example.nt).
 2. Choose a node count and thread count. Expand **Per-node thread settings** to override individual nodes. The coordinator is included in the count.
 3. Start the import. After **Graph ready**, open the editor. Add [labels.rq](examples/labels.rq) and [topics.rq](examples/topics.rq) together using **Add files**, or type a query. Run a file from the query library. Each of these two example queries returns one match.
 4. Review the result rows, match count, execution time and MPI configuration. Selecting a query reopens its latest result recorded by this browser for the active database version. Use the paging controls for larger results or download the full JSON. **History** reopens results from the latest 20 completed queries across all users of the API.

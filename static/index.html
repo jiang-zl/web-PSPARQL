@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#112b25">
-  <title>web-PSPARQL · Query workspace</title>
+  <title>PSPARQL</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/app.js"></script>
@@ -12,7 +12,7 @@
 <body>
   <header class="masthead">
     <div class="mast-inner">
-      <div class="identity"><span class="network-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>web-PSPARQL</strong><span class="product">Distributed SPARQL</span></div>
+      <div class="identity"><span class="network-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>PSPARQL</strong><span class="product">Distributed SPARQL</span></div>
       <div class="connection"><span class="light" id="api-light"></span><span id="api-state" role="status">Connecting…</span>
         <code id="endpoint"></code><button id="refresh" class="icon-button inverse" aria-label="Refresh service status" title="Refresh service status">↻</button></div>
     </div>
@@ -20,8 +20,11 @@
 
   <main class="shell">
     <div class="page-heading">
-      <h1>Query workspace</h1>
-      <button id="open-import" class="button primary" disabled><span class="plus" aria-hidden="true">+</span>Import graph</button>
+      <hgroup class="page-title">
+        <h1>Fast, parallel SPARQL queries over large-scale distributed graphs</h1>
+        <p class="page-subtitle">PSPARQL: A Worst-Case Optimal Joins-based Parallel SPARQL Query Processing System</p>
+      </hgroup>
+      <button id="open-import" class="button primary" disabled><span class="plus" aria-hidden="true">+</span>Load Your Graph-Database</button>
     </div>
     <p id="service-message" class="notice" role="status" hidden></p>
     <div class="layout">
@@ -121,7 +124,7 @@
   </main>
 
   <dialog id="graph-dialog" aria-labelledby="dialog-title">
-    <div class="dialog-heading"><h2 id="dialog-title">Import graph</h2><button class="icon-button" id="close-graph" aria-label="Close graph setup">×</button></div>
+    <div class="dialog-heading"><h2 id="dialog-title">Load Your Graph-Database</h2><button class="icon-button" id="close-graph" aria-label="Close graph setup">×</button></div>
     <div class="dialog-inner">
       <ol id="steps" class="steps" aria-label="Import steps">
         <li data-step="source">Source</li><li data-step="compute">Compute</li><li data-step="progress">Import</li></ol>

@@ -566,7 +566,7 @@ function showGraph(mode) {
   $("graph-form").reset();
   $("graph-filename").textContent = "Choose one .nt file";
   $("file-limit").textContent = fmtSize(state.resources.upload_limit_bytes) + " maximum";
-  $("dialog-title").textContent = mode === "configure" ? "Configure " + label(db.database) : "Import graph";
+  $("dialog-title").textContent = mode === "configure" ? "Configure " + label(db.database) : "Load Your Graph-Database";
   $("compute-note").textContent = mode === "configure"
     ? "Applies to this shared database after its current queries finish."
     : "One MPI rank per node. The master node is included.";
