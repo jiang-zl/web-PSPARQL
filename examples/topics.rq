@@ -1,0 +1,1 @@
+SELECT ?graph ?topic WHERE { ?graph <urn:demo:topic> ?topic . }

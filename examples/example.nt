@@ -1,0 +1,2 @@
+<urn:demo:graph> <urn:demo:label> "A distributed graph" .
+<urn:demo:graph> <urn:demo:topic> "SPARQL" .

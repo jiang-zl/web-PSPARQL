@@ -1,0 +1,1 @@
+SELECT ?graph ?label WHERE { ?graph <urn:demo:label> ?label . }
