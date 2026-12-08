@@ -238,7 +238,7 @@ At the end of the demo, stop the web process and close its temporary firewall ru
 1. Select **Import graph**. Choose an HDFS URI or upload the single small file [example.nt](examples/example.nt).
 2. Choose a node count and thread count. Expand **Per-node thread settings** to override individual nodes. The coordinator is included in the count.
 3. Start the import. After **Graph ready**, open the editor. Add [labels.rq](examples/labels.rq) and [topics.rq](examples/topics.rq) together using **Add files**, or type a query. Run a file from the query library. Each of these two example queries returns one match.
-4. Review the result rows, match count, execution time and MPI configuration. Use the paging controls for larger results or download the full JSON. **History** reopens results from the latest 20 completed queries across all users of the API.
+4. Review the result rows, match count, execution time and MPI configuration. Selecting a query reopens its latest result recorded by this browser for the active database version. Use the paging controls for larger results or download the full JSON. **History** reopens results from the latest 20 completed queries across all users of the API.
 
 Use **Configure** on a ready database to apply new execution settings to its saved snapshot. **Pause** releases an idle MPI session and **Resume** reopens it. **Manage storage** lists imported graphs by last query and shows eligible snapshots you can remove. Pause keeps the snapshot. Removal frees the generated snapshot and preserves the original HDFS source. Keep your original local file if you plan to re-import a browser-uploaded graph.
 

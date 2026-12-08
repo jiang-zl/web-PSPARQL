@@ -68,7 +68,7 @@ function work(name=state.current) {
     const files = Array.isArray(saved) ? saved : [];
     const first = /^(lubm|yago)/i.test(name) ? state.libraries[library]?.[0] : null;
     state.workspaces.set(name, {library, files, file:first?.file || "Untitled query", text:first?.text || "",
-      original:first?.text || "", run:null, page:0, view:"table", retry:null});
+      original:first?.text || "", run:null, pending:null, recent:new Map(), page:0, view:"table", retry:null});
   }
   return state.workspaces.get(name);
 }
@@ -76,11 +76,11 @@ function notice(text) {
   $("service-message").textContent = text || "";
   $("service-message").hidden = !text;
 }
-async function api(path, body, idem) {
+async function api(path, body, idem, signal) {
   let response, data;
   try {
     response = await fetch("/api/" + path, body ? {method:"POST",
-      headers:{"Content-Type":"application/json", "Idempotency-Key":idem || key()}, body:JSON.stringify(body)} : {cache:"no-store"});
+      headers:{"Content-Type":"application/json", "Idempotency-Key":idem || key()}, body:JSON.stringify(body)} : {cache:"no-store", signal});
     data = await response.json();
   } catch {
     throw Object.assign(new Error("The connection was interrupted. Retry the request to recover its result."),
@@ -162,6 +162,7 @@ async function refresh() {
   }
   $("api-light").dataset.state = state.online ? "online" : "offline";
   $("api-state").textContent = state.online ? "Engine connected" : "Engine unavailable";
+  if (syncResult()) renderResults();
   renderControls();
   if ($("storage-dialog").open && !state.removing) renderStorage();
   const job = state.graph?.job;
@@ -201,6 +202,8 @@ function paint() {
 function edit(file, text) {
   Object.assign(work(), {file, text, original:text});
   state.importedGraph = null;
+  state.saved = null;
+  state.panel = "results";
   showDraft();
   renderControls();
   $("sparql").focus();
@@ -237,10 +240,18 @@ function showDraft() {
   $("sparql").scrollTop = $("sparql").scrollLeft = 0;
   paint();
   renderLibrary();
+  syncResult();
   renderRunButton();
   renderResults();
 }
 function choose(name) {
+  if (name !== state.current) {
+    const previous = state.workspaces.get(state.current);
+    if (previous?.run?.controller) {
+      previous.run.controller.abort();
+      previous.run = null;
+    }
+  }
   state.current = name;
   if (name) saveLocal(":selected", name);
   state.saved = null;
@@ -278,8 +289,9 @@ async function addQueries(event) {
 }
 
 function renderRunButton() {
-  const w = work(), running = w.run?.phase === "running";
-  $("run").disabled = !available(selected()) || !w.text.trim() || running;
+  const w = work(), running = Boolean(w.pending && w.run === w.pending);
+  $("run").disabled = !available(selected()) || !w.text.trim() || Boolean(w.pending);
+  $("run").title = w.pending && !running ? "Another query is running on this database." : "";
   $("run").classList.toggle("busy", running);
   $("run-text").textContent = running ? "Running…" : "Run query";
 }
@@ -314,6 +326,56 @@ function table(rows, columns, start) {
   wrap.append(table);
   return wrap;
 }
+function resultKey(db, w) {
+  return db?.active_version && w.text.trim()
+    ? ":result:" + JSON.stringify([db.database, db.active_version, w.file, w.text])
+    : null;
+}
+function queryTitle(w) {
+  return w.file === "Untitled query" ? "Custom query" : w.file;
+}
+function validateBindings(data, database, version) {
+  if (data.status !== "succeeded" || data.database !== database || data.version !== version ||
+      !Array.isArray(data.results) || !Array.isArray(data.variables) ||
+      String(data.results.length) !== data.match_count || typeof data.query_id !== "string")
+    throw Error("PSParQL returned an incomplete or inconsistent result.");
+}
+function syncResult() {
+  const db = selected(), w = work(), selection = resultKey(db, w);
+  if (w.run?.selection === selection) return false;
+  const previous = w.run;
+  previous?.controller?.abort();
+  w.run = w.pending?.selection === selection ? w.pending : null;
+  w.page = 0;
+  if (previous) $("result-status").textContent = "";
+  const id = selection && (w.recent.get(selection) || loadLocal(selection, null));
+  if (!w.run && state.online && typeof id === "string" && id) {
+    const result = {phase:"loading", selection, title:queryTitle(w), controller:new AbortController()};
+    w.run = result;
+    restoreResult(w, result, id, db);
+  }
+  return Boolean(previous || w.run);
+}
+async function restoreResult(w, result, id, db) {
+  const {signal} = result.controller;
+  try {
+    const data = await api("query/?query_id=" + encodeURIComponent(id), undefined, undefined, signal);
+    if (w.run !== result) return;
+    validateBindings(data, db.database, db.active_version);
+    if (data.query_id !== id) throw Error("PSParQL returned the wrong saved result.");
+    Object.assign(result, {phase:"done", data});
+  } catch (error) {
+    if (signal.aborted || w.run !== result) return;
+    if (error.status === 404) {
+      w.recent.delete(result.selection);
+      if (loadLocal(result.selection, null) === id) saveLocal(result.selection, null);
+      w.run = null;
+    } else Object.assign(result, {phase:"failed", error:normalError(error)});
+  } finally {
+    delete result.controller;
+  }
+  if (db.database === state.current) renderResults();
+}
 function renderResults() {
   const w = work(), result = state.saved || w.run, data = result?.data, inHistory = state.panel === "history";
   $("history-toggle").setAttribute("aria-pressed", String(inHistory));
@@ -323,7 +385,7 @@ function renderResults() {
   if (inHistory) return;
   $("matches").textContent = data ? countText(data.match_count) : "—";
   $("duration").textContent = fmtTime(data?.timing_ms?.execute);
-  resultSource(w, result);
+  $("result-source").textContent = result ? [result.title, execution(data?.execution)].filter(Boolean).join("\n") : "";
   $("result-source").title = data?.execution?.placement.map(item => item.host + " · " + item.threads + " threads").join("\n") || "";
   $("table-view").disabled = $("json-view").disabled = !data?.results;
   $("table-view").setAttribute("aria-pressed", String(w.view === "table"));
@@ -334,8 +396,11 @@ function renderResults() {
     $("download").download = data.query_id + ".json";
   }
   const target = $("result-content");
-  if (!result) return showEmpty(target, "No query run yet", "Run a SELECT query to see its matches.");
-  if (result.phase === "running") return showEmpty(target, state.saved ? "Opening saved result" : "Running query", "Waiting for PSParQL…", "busy");
+  if (!result) return showEmpty(target, "No result for this query", "Run a SELECT query to see its matches.");
+  if (result.phase === "loading" || result.phase === "running") {
+    const title = state.saved || result.phase === "loading" ? "Opening saved result" : "Running query";
+    return showEmpty(target, title, "Waiting for PSParQL…", "busy");
+  }
   if (result.error) return showEmpty(target, "Query unavailable", result.error, "error");
   const total = data.results?.length;
   if (total === undefined) return showEmpty(target, "Count-only query", "This run saved the match count.");
@@ -350,21 +415,17 @@ function renderResults() {
   $("prev").disabled = w.page === 0;
   $("next").disabled = w.page === pages - 1;
 }
-function resultSource(w, result) {
-  const previous = !state.saved && result?.data &&
-    (result.data.version !== selected()?.active_version || result.text !== w.text);
-  $("result-source").textContent = result ? [
-    result.title + (previous ? " · previous run" : ""), execution(result.data?.execution)].filter(Boolean).join("\n") : "";
-}
 async function runQuery() {
   const db = selected(), w = work();
-  if ($("run").disabled || !db) return;
-  const title = w.file === "Untitled query" ? "Custom query" : w.file;
+  const selection = resultKey(db, w);
+  if (!available(db) || w.pending || !selection) return;
+  const title = queryTitle(w);
   const body = {database:db.database, version:db.active_version, sparql:w.text, result_mode:"bindings",
     label:title.replace(/[\u0000-\u001f]/g," ").slice(0,160).trim() || "SPARQL query"};
   const intent = JSON.stringify(body), idem = w.retry?.intent === intent ? w.retry.idem : key();
-  const run = {phase:"running", title, text:w.text};
-  w.run = run;
+  const run = {phase:"running", title, selection};
+  w.run?.controller?.abort();
+  w.run = w.pending = run;
   w.page = 0;
   state.saved = null;
   state.panel = "results";
@@ -372,9 +433,9 @@ async function runQuery() {
   renderResults();
   try {
     const data = await api("query/", body, idem);
-    if (data.status !== "succeeded" || data.database !== body.database || data.version !== body.version ||
-        !Array.isArray(data.results) || !Array.isArray(data.variables) || String(data.results.length) !== data.match_count)
-      throw Error("PSParQL returned an incomplete or inconsistent result.");
+    validateBindings(data, body.database, body.version);
+    w.recent.set(selection, data.query_id);
+    saveLocal(selection, data.query_id);
     Object.assign(run, {phase:"done", data});
     w.retry = null;
   } catch (error) {
@@ -382,10 +443,13 @@ async function runQuery() {
     w.retry = transient.has(error.code) ? {intent, idem} : null;
     if ([404,409,503].includes(error.status)) refresh();
   }
+  w.pending = null;
   if (db.database === state.current) {
     renderRunButton();
-    renderResults();
-    $("result-status").textContent = run.error || "Query completed. " + run.data.match_count + " matches.";
+    if (w.run === run) {
+      renderResults();
+      $("result-status").textContent = run.error || "Query completed. " + run.data.match_count + " matches.";
+    }
   }
 }
 async function history() {
@@ -726,7 +790,9 @@ $("sparql").oninput = () => {
   const w = work();
   w.text = $("sparql").value;
   $("edited").hidden = w.text === w.original;
-  if (w.run && !state.saved) resultSource(w, w.run);
+  const saved = state.saved;
+  state.saved = null;
+  if (syncResult() || saved) renderResults();
   paint();
   renderRunButton();
 };
