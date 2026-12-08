@@ -156,7 +156,7 @@ table { border-collapse: separate; border-spacing: 0; width: 100%; font: 12px/1.
 th, td { text-align: left; vertical-align: top; padding: 9px 13px; border-bottom: 1px solid #e7eae1; }
 th { background: #f0f4e9; color: #345d43; position: sticky; top: 0; z-index: 1; white-space: nowrap; }
 td { min-width: 95px; max-width: 400px; overflow-wrap: anywhere; white-space: pre-wrap; }
-td:first-child, th:first-child { width: 1%; min-width: 36px; color: var(--muted); text-align: right; font-weight: 400; }
+td:first-child, th:first-child { width: 1%; min-width: 36px; color: var(--muted); text-align: right; font-weight: 400; overflow-wrap: normal; white-space: nowrap; }
 tbody tr:last-child td { border-bottom: none; } tbody tr:hover { background: #f5f7ef; }
 td.unbound { color: var(--muted); font-style: italic; }.json-rows { margin: 0; max-height: 510px; overflow: auto; padding: 16px 20px; font: 12px/1.75 var(--mono); color: #244a36; }
 .pagination { justify-content: space-between; gap: 10px; border-top: 1px solid var(--stroke); padding: 9px 18px; font-size: 12px; color: var(--muted); }
@@ -179,10 +179,11 @@ dialog::backdrop { background: #0d241ec0; }
 #resident-status { margin-top: 3px; }
 .rail-caption { color: var(--muted); font-size: 11px; line-height: 1.6; }
 .library-body > .rail-caption { padding: 6px 8px 0; color: #405e49; }
-.node-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin: 12px 0 7px; }
-.node-grid span { aspect-ratio: 1.18; border: 1px solid #cad4c4; border-radius: 3px; background: #f1f3ec; }
-.node-grid .active { background: #9fc286; border-color: #8aad73; }
-.node-grid .master { background: #2c6950; border-color: #2c6950; }
+.allocation-caption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-top: 9px; }
+.allocation-caption strong { color: #355b3c; font: 600 11px/1.6 var(--mono); white-space: nowrap; }
+.node-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin: 5px 0 7px; }
+.node-grid span { aspect-ratio: 1.18; border: 1px solid #cbdcc5; border-radius: 3px; background: #eff7eb; }
+.node-grid .active { background: #83b276; border-color: #659355; }
 .storage-rail { border-top: 1px solid var(--stroke); border-bottom: 0; }
 progress { appearance: none; width: 100%; height: 6px; border: none; border-radius: 5px; background: #e9eee3; overflow: hidden; accent-color: #598765; }
 progress::-webkit-progress-bar { background: #e9eee3; } progress::-webkit-progress-value { background: #598765; }

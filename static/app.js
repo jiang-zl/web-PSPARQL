@@ -111,9 +111,11 @@ function renderControls() {
   $("open-config").disabled = !state.online || !["ready","paused"].includes(db?.status) || loading || !cluster?.max_nodes || state.sessionAction;
   $("pause-graph").hidden = !db?.can_pause;
   $("pause-graph").disabled = !state.online || state.sessionAction;
-  const workers = db?.execution?.nodes || 0;
-  $("node-grid").replaceChildren(...Array.from({length:cluster?.max_nodes || 0}, (_, i) =>
-    el("span", i < workers ? (i === 0 ? "master" : "active") : "")));
+  const nodes = cluster?.max_nodes || 0;
+  const known = state.online && (db?.execution || ["paused", "removed"].includes(db?.status));
+  const allocated = known ? Math.min(nodes, db.execution?.nodes || 0) : 0;
+  $("node-share").textContent = known && nodes ? allocated + "/" + nodes : "—";
+  $("node-grid").replaceChildren(...Array.from({length:nodes}, (_, i) => el("span", i < allocated ? "active" : "")));
   $("compute-status").textContent = execution(db?.execution) || (loading ? "Starting MPI workers…" :
     db?.status === "paused" ? "Snapshot saved. Resume to query." : "Select a ready database.");
   $("compute-status").title = db?.execution?.placement.map(item => item.host + " · " + item.threads + " threads").join("\n") || "";
