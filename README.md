@@ -26,16 +26,15 @@ PSPARQL_API_URL=http://127.0.0.1:8080 uv run --locked uvicorn serve:app --host 1
 
 ## Public deployment with FRP
 
-The PSParQL HTTP service stays on the private network. Run `frpc` on the Docker host or inside the Hadoop `master` container. Run `frps`, web-PSPARQL and Nginx on the public server.
+For a temporary demo, visitors open `http://PUBLIC_IP:5174/` directly. Run `frpc` on the Docker host or inside the Hadoop `master` container. Run `frps` and web-PSPARQL on the public server. PSParQL itself stays on the private network.
 
 | Machine | Process | Address and purpose |
 | --- | --- | --- |
 | Private Hadoop machine or Docker host | `frpc` | Connects to the private HTTP API on TCP **8080** and dials the public server on TCP **7000**. |
 | Public server | `frps` | Receives `frpc` on TCP **7000** and makes the API available at **127.0.0.1:18080**. |
-| Public server | Uvicorn | Serves the workbench at **127.0.0.1:5174** and sends API requests to **127.0.0.1:18080**. |
-| Public server | Nginx | Serves the browser over HTTPS on TCP **443**. TCP **80** is used for certificate issuance and HTTP redirects. |
+| Public server | Uvicorn | Serves the workbench over HTTP on TCP **5174** and sends API requests to **127.0.0.1:18080**. |
 
-The public firewall should allow TCP **7000** from the Hadoop machine's egress address where possible, plus **80/443** for the site. Ports **18080** and **5174** stay on loopback. This guide assumes Ubuntu or Debian on the public server for the Nginx and Certbot commands. Replace `203.0.113.20` with your public server IP, `deploy` with its SSH account, and `demo.example.org` with the DNS name for your site.
+Allow inbound TCP **7000** from the Hadoop machine's egress address and TCP **5174** from the demo audience in the public server's firewall or cloud security group. The workbench exposes shared graph and cluster controls, so limit the audience to trusted viewers. The API relay at **18080** stays on loopback. Replace `203.0.113.20` with your public server IP and `deploy` with its SSH account.
 
 ### 1. Install FRP on both machines
 
@@ -70,7 +69,7 @@ Use the same release on the public server and wherever you will run `frpc`. The 
 
 ### 2. Start frps on the public server
 
-Run this configuration step once. It creates a shared token and a TLS certificate that the client pins as its trust anchor. Keep the token and private key in the restricted configuration directory. [FRP server configuration](https://gofrp.org/en/docs/reference/server-configures/) · [FRP TLS](https://gofrp.org/en/docs/features/common/network/network-tls/)
+Run this configuration step once. It creates a shared token and a certificate for the FRP tunnel. The name `psparql-frps` is the certificate identity checked by `frpc`, which connects to the public IP. It needs no DNS entry and is independent of the browser's HTTP connection. Keep the token and private key in the restricted configuration directory. [FRP server configuration](https://gofrp.org/en/docs/reference/server-configures/) · [FRP TLS](https://gofrp.org/en/docs/features/common/network/network-tls/)
 
 ```bash
 frp_dir="$HOME/.config/web-psparql/frp"
@@ -188,7 +187,7 @@ cd "$HOME/web-PSPARQL"
 unset UV_DEFAULT_INDEX UV_INDEX_URL
 mkdir -p .run
 PSPARQL_API_URL=http://127.0.0.1:18080 nohup uv run --locked uvicorn serve:app \
-  --host 127.0.0.1 --port 5174 --timeout-graceful-shutdown 30 \
+  --host 0.0.0.0 --port 5174 --timeout-graceful-shutdown 30 \
   >> .run/web.log 2>&1 </dev/null &
 echo "$!" > .run/web.pid
 ```
@@ -201,47 +200,11 @@ curl -fsS --noproxy '*' -o /dev/null http://127.0.0.1:5174/
 curl -fsS --noproxy '*' http://127.0.0.1:5174/api/resources/
 ```
 
-### 5. Publish the HTTPS site with Nginx
-
-Point `demo.example.org` at the public server before issuing its certificate. The example protects the shared workspace with a browser login. Its upload and query timeouts also allow long-running graph operations. [Nginx proxy directives](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+From a machine allowed by the public firewall, open `http://203.0.113.20:5174/` with your actual public IP. To verify external access, run:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y nginx apache2-utils certbot python3-certbot-nginx
-sudo htpasswd -c /etc/nginx/web-psparql.htpasswd demo
-sudo chown root:www-data /etc/nginx/web-psparql.htpasswd
-sudo chmod 640 /etc/nginx/web-psparql.htpasswd
-
-sudo tee /etc/nginx/sites-available/web-psparql >/dev/null <<'NGINX'
-server {
-    listen 80;
-    server_name demo.example.org;
-
-    auth_basic "web-PSPARQL";
-    auth_basic_user_file /etc/nginx/web-psparql.htpasswd;
-    client_max_body_size 256m;
-
-    location / {
-        proxy_pass http://127.0.0.1:5174;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header Authorization "";
-        proxy_request_buffering off;
-        proxy_buffering off;
-        proxy_read_timeout 900s;
-        proxy_send_timeout 900s;
-    }
-}
-NGINX
-
-sudo ln -s /etc/nginx/sites-available/web-psparql /etc/nginx/sites-enabled/web-psparql
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d demo.example.org --redirect
+curl -fsS --noproxy '*' http://203.0.113.20:5174/api/resources/
 ```
-
-After HTTPS is active, open `https://demo.example.org/` and sign in as `demo`. To verify the whole route, run `curl -fsS --user demo https://demo.example.org/api/resources/` from another machine. The `htpasswd -c` command creates the password file on first setup. Omit `-c` when updating or adding accounts. If you increase the PSParQL upload limit, adjust `client_max_body_size` as needed.
 
 ## Inspect, stop and restart web-PSPARQL
 
@@ -258,7 +221,7 @@ Stop the saved launcher only if its command line matches this workbench. uv forw
 
 ```bash
 web_pid=$(cat .run/web.pid)
-if ps -ww -p "$web_pid" -o args= | grep -Fq 'uvicorn serve:app --host 127.0.0.1 --port 5174'; then
+if ps -ww -p "$web_pid" -o args= | grep -Fq 'uvicorn serve:app --host 0.0.0.0 --port 5174'; then
   kill -TERM "$web_pid"
 fi
 ss -ltnp 'sport = :5174'
@@ -267,6 +230,8 @@ ss -ltnp 'sport = :5174'
 If the PID file is missing, find the Uvicorn PID in the `ss` output and check its command with `ps -ww -p PID -o args=` before sending `kill -TERM PID`. When the listener is gone, rerun the `nohup` command in [Start web-PSPARQL on the public server](#4-start-web-psparql-on-the-public-server). If deploying a newer revision, first run `git pull --ff-only && uv sync --locked` in the repository using the project index. FRP and PSParQL can keep running during this web-only restart. The database snapshots stay with PSParQL.
 
 For a tunnel restart, check the saved `frps.pid` or `frpc.pid` in `$HOME/.config/web-psparql/frp` on its own host. Use `ps -ww -p PID -o args=` to confirm the process, send `kill -TERM PID`, then rerun the matching FRP launch command with the existing configuration and token.
+
+At the end of the demo, stop the web process and close its temporary firewall rule for TCP **5174**. Stop both FRP processes and close TCP **7000** if the tunnel is no longer needed.
 
 ## Run the demo
 
