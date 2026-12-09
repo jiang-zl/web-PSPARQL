@@ -43,13 +43,13 @@ code, pre, kbd, .cursor, .language { font-family: var(--mono); }
 .icon-button:hover:not(:disabled) { background: var(--wash); }
 .icon-button.inverse { width: 30px; height: 30px; flex-shrink: 0; border-color: #4b6558; background: transparent; color: #dce5d6; margin-left: 4px; font-size: 19px; }
 .icon-button.inverse:hover { background: #304d40; }
-.page-heading { justify-content: space-between; margin: 30px 0 23px; gap: 14px; }
+.page-heading { flex-wrap: wrap; justify-content: space-between; margin: 30px 0 23px; gap: 12px 14px; }
 .page-title {
-  min-width: 0; max-inline-size: 49ch;
-  font-size: clamp(25px, 2.7vw, 38px); line-height: 1.16; font-weight: 750;
+  min-width: 0;
+  font-size: clamp(20px, 1.82vw, 28px); line-height: 1.2; font-weight: 750;
   letter-spacing: -.043em; text-wrap: balance;
 }
-.paper-name { color: var(--green); }
+.paper-name { font-style: italic; }
 .paper-term { white-space: nowrap; }
 h1, h2, p { margin: 0; } h1, h2 { font-family: var(--display); }
 .button { justify-content: center; display: inline-flex; gap: 8px; border: 1px solid transparent; border-radius: 6px; padding: 9px 14px; font-size: 13px; line-height: 1.5; font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -248,7 +248,7 @@ progress.attention::-webkit-progress-value { background: #b27436; } progress.att
 }
 @media (max-width: 740px) {
   .mast-inner, .shell { padding-inline: 15px; }.mast-inner { height: 53px; }.identity { gap: 8px; }.identity strong { font-size: 22px; }
-  .product { display: none; }.page-heading { flex-wrap: wrap; margin: 20px 0 15px; }
+  .product { display: none; }.page-heading { margin: 20px 0 15px; }
   .page-title { flex-basis: 100%; }
   .page-heading .button { padding: 7px 11px; }.layout { grid-template-columns: minmax(0,1fr); gap: 14px; }
   .db-section { padding: 12px 15px; display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: 4px 16px; }
