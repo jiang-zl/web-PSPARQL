@@ -13,8 +13,11 @@
   <header class="masthead">
     <div class="mast-inner">
       <div class="identity"><span class="network-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>PSPARQL</strong><span class="product">Distributed SPARQL</span></div>
-      <div class="connection"><span class="light" id="api-light"></span><span id="api-state" role="status">Connecting…</span>
-        <code id="endpoint"></code><button id="refresh" class="icon-button inverse" aria-label="Refresh service status" title="Refresh service status">↻</button></div>
+      <div class="connection">
+        <span class="light" id="api-light" aria-hidden="true"></span>
+        <span id="api-state" role="status">Connecting…</span>
+        <button id="refresh" class="icon-button inverse" aria-label="Refresh engine and database status" title="Refresh engine and database status">↻</button>
+      </div>
     </div>
   </header>
 
@@ -24,7 +27,7 @@
         <h1>Fast, parallel SPARQL queries over large-scale distributed graphs</h1>
         <p class="page-subtitle">PSPARQL: A Worst-Case Optimal Joins-based Parallel SPARQL Query Processing System</p>
       </hgroup>
-      <button id="open-import" class="button primary" disabled><span class="plus" aria-hidden="true">+</span>Load Your Graph-Database</button>
+      <button id="open-import" class="button primary" title="Load a graph from HDFS or upload an .nt file" disabled><span class="plus" aria-hidden="true">+</span>Load Your Graph-Database</button>
     </div>
     <p id="service-message" class="notice" role="status" hidden></p>
     <div class="layout">
@@ -32,12 +35,12 @@
         <section class="rail-section db-section">
           <label for="database" class="section-label"><span class="ico cylinder" aria-hidden="true"></span>Database</label>
           <div class="select-wrap"><select id="database"></select></div>
-          <div class="db-meta"><code id="db-key"></code><span class="badge" id="db-status">Connecting</span></div>
+          <div class="db-meta"><code id="db-key"></code><span class="badge" id="db-status">Checking</span></div>
           <div id="load-notice" class="load-notice" role="status" hidden></div>
         </section>
         <section class="rail-section compute">
           <div class="rail-title"><h2 class="section-label"><span class="ico processor" aria-hidden="true"></span>Compute</h2>
-            <div class="rail-buttons"><button id="pause-graph" class="button text-action" hidden>Pause</button>
+            <div class="rail-buttons"><button id="pause-graph" class="button text-action" title="Free compute resources and keep the database saved" hidden>Suspend</button>
               <button id="open-config" class="button text-action" disabled>Configure</button></div></div>
           <div class="allocation-caption rail-caption"><span>Nodes allocated to this database</span><strong id="node-share">—</strong></div>
           <div id="node-grid" class="node-grid" aria-hidden="true"></div>
@@ -48,23 +51,23 @@
           <summary class="rail-title"><span class="section-label"><span class="ico files" aria-hidden="true"></span>Query library</span><span class="chevron" aria-hidden="true"></span></summary>
           <div class="library-body">
             <div class="segmented library-switch" aria-label="Query library">
-              <button data-library="lubm" aria-pressed="true">LUBM</button>
-              <button data-library="yago" aria-pressed="false">YAGO2</button>
-              <button data-library="files" aria-pressed="false">My files</button>
+              <button data-library="lubm" aria-pressed="true" title="Example queries for LUBM">LUBM</button>
+              <button data-library="yago" aria-pressed="false" title="Example queries for YAGO2">YAGO2</button>
+              <button data-library="files" aria-pressed="false" title="Query files saved in this browser for the selected database">My files</button>
             </div>
             <div id="presets" class="presets"></div>
             <p id="file-message" class="rail-caption" role="status" hidden></p>
             <div class="library-actions">
-              <button id="add-files" class="button outline" disabled><span aria-hidden="true">+</span>Add files</button>
-              <button id="new-query" class="button outline" disabled>New query</button>
+              <button id="add-files" class="button outline" title="Add one or more .rq or .sparql files to this database’s query library" disabled><span aria-hidden="true">+</span>Add query files</button>
+              <button id="new-query" class="button outline" title="Open a blank query for the selected database" disabled>New query</button>
               <input id="query-files" type="file" accept=".rq,.sparql,text/plain" multiple hidden>
             </div>
           </div>
         </details>
         <section class="rail-section storage-rail">
           <div class="rail-title"><h2 class="section-label"><span class="ico drive" aria-hidden="true"></span>Storage</h2>
-            <button id="open-storage" class="button text-action" disabled>Manage</button></div>
-          <progress id="storage-meter" max="100" value="0" aria-label="Snapshot storage used"></progress>
+            <button id="open-storage" class="button text-action" title="See stored databases and review what can be removed" disabled>Manage</button></div>
+          <progress id="storage-meter" max="100" value="0" aria-label="Database storage used"></progress>
           <div id="storage-caption" class="rail-caption">Checking capacity…</div>
         </section>
       </aside>
@@ -74,9 +77,9 @@
           <div class="card-heading"><h2 id="editor-title"><span class="code-mark" aria-hidden="true">&lt;/&gt;</span>Query editor</h2>
             <span class="editor-hint" id="editor-target"></span></div>
           <div id="next-step" class="next-step" hidden>
-            <div><strong>Graph ready</strong><p>Add query files, choose a preset, or write SPARQL.</p></div>
-            <div class="next-actions"><button id="next-files" class="button outline">Add query files</button>
-              <button id="close-next-step" class="icon-button" aria-label="Dismiss next step">×</button></div>
+            <div><strong>Database Ready</strong><p>Choose an example from the Query library, add your own files, or write a SELECT WHERE query below.</p></div>
+            <div class="next-actions"><button id="next-files" class="button outline" title="Add one or more .rq or .sparql files">Add query files</button>
+              <button id="close-next-step" class="icon-button" aria-label="Dismiss query setup tip" title="Dismiss query setup tip">×</button></div>
           </div>
           <div class="editor">
             <div class="editor-tabbar"><span class="editor-tab"><span class="ico document" aria-hidden="true"></span><span id="draft-file">Untitled query</span><i id="edited" title="Edited" hidden></i></span>
@@ -84,10 +87,11 @@
             <div class="editor-grid">
               <div id="gutter" aria-hidden="true"><pre id="numbers">1</pre></div>
               <div class="code-surface"><pre id="highlight" aria-hidden="true"></pre>
-                <textarea id="sparql" aria-label="SPARQL query" placeholder="Write a SELECT query…" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea></div>
+                <textarea id="sparql" aria-label="SPARQL query" placeholder="Write a SELECT WHERE query…" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea></div>
             </div>
             <div class="editor-actions"><span id="cursor" class="cursor">Ln 1, Col 1</span>
-              <div class="run-group"><kbd id="shortcut">Ctrl ↵</kbd><button class="button run" id="run" disabled><span class="play" aria-hidden="true"></span><span id="run-text">Run query</span></button></div></div>
+              <div class="run-group"><kbd id="shortcut" title="Keyboard shortcut to run the query">Ctrl ↵</kbd><button class="button run" id="run" aria-describedby="run-hint" disabled><span class="play" aria-hidden="true"></span><span id="run-text">Run query</span></button></div></div>
+            <p id="run-hint" class="run-hint" hidden></p>
           </div>
         </section>
 
@@ -95,26 +99,26 @@
           <div class="card-heading">
             <h2 id="results-title"><span class="ico grid" aria-hidden="true"></span>Query results</h2>
             <div class="result-tools">
-              <button id="history-toggle" class="button outline" aria-pressed="false"><span class="ico clock" aria-hidden="true"></span>History</button>
-              <a id="download" class="button text-action" hidden>Download JSON ↓</a>
+              <button id="history-toggle" class="button outline" aria-pressed="false" title="Toggle shared query history"><span class="ico clock" aria-hidden="true"></span>History</button>
+              <a id="download" class="button text-action" title="Download all rows from this query as JSON" hidden>Download JSON ↓</a>
             </div>
           </div>
           <div id="results-panel">
             <div class="result-summary">
               <div class="metric"><span>Matches</span><strong id="matches">—</strong></div>
-              <div class="metric time-metric"><span>Execution</span><strong id="duration">—</strong></div>
+              <div class="metric time-metric" title="Server execution time. It excludes queue time, query preparation, and transfer to the browser."><span>Execution time</span><strong id="duration">—</strong></div>
               <span id="result-source" class="result-source"></span>
               <div class="segmented views" aria-label="Result format">
-                <button id="table-view" aria-pressed="true">Table</button><button id="json-view" aria-pressed="false">JSON</button></div>
+                <button id="table-view" aria-pressed="true" title="Show this page of results as a table">Table</button><button id="json-view" aria-pressed="false" title="Show this page of results as JSON">JSON</button></div>
             </div>
             <div id="result-content" class="result-content"></div>
             <div id="pagination" class="pagination" hidden><span id="range"></span>
-              <div class="page-buttons"><button id="prev" class="icon-button" aria-label="Previous page">‹</button>
-                <span id="page"></span><button id="next" class="icon-button" aria-label="Next page">›</button></div></div>
+              <div class="page-buttons"><button id="prev" class="icon-button" aria-label="Previous results page" title="Previous results page">‹</button>
+                <span id="page"></span><button id="next" class="icon-button" aria-label="Next results page" title="Next results page">›</button></div></div>
           </div>
           <div id="history-panel" hidden>
-            <div class="history-intro"><p>Shared history shows the latest 20 completed queries across all users.</p>
-              <button class="button text-action" id="refresh-history">Refresh</button></div>
+            <div class="history-intro"><p>This shared history keeps up to 20 recent completed queries, including queries from other users.</p>
+              <button class="button text-action" id="refresh-history" title="Check for new entries in the shared history">Refresh</button></div>
             <div id="history-list"></div>
           </div>
           <span id="result-status" class="sr-only" role="status"></span>
@@ -127,18 +131,19 @@
     <div class="dialog-heading"><h2 id="dialog-title">Load Your Graph-Database</h2><button class="icon-button" id="close-graph" aria-label="Close graph setup">×</button></div>
     <div class="dialog-inner">
       <ol id="steps" class="steps" aria-label="Import steps">
-        <li data-step="source">Source</li><li data-step="compute">Compute</li><li data-step="progress">Import</li></ol>
+        <li data-step="source">Graph source</li><li data-step="compute">Compute</li><li data-step="progress">Load database</li></ol>
       <form id="graph-form">
         <div id="source-step">
           <div class="segmented sources" aria-label="Graph source">
-            <button type="button" data-source="hdfs" aria-pressed="true">HDFS path</button>
-            <button type="button" data-source="upload" aria-pressed="false">Upload NT file</button>
+            <button type="button" data-source="hdfs" aria-pressed="true" title="Use a file already on the cluster">HDFS file</button>
+            <button type="button" data-source="upload" aria-pressed="false" title="Use a file from your computer">Upload .nt file</button>
           </div>
           <label for="graph-name">Database name</label>
           <input id="graph-name" type="text" maxlength="96" placeholder="e.g. research-graph" autocomplete="off">
           <div id="hdfs-fields">
-            <label for="graph-uri">HDFS URI</label>
-            <input id="graph-uri" type="text" placeholder="hdfs:///raw_data/graph.nt" spellcheck="false" autocomplete="off">
+            <label for="graph-uri">HDFS file URI</label>
+            <input id="graph-uri" type="text" placeholder="hdfs:///raw_data/graph.nt" aria-describedby="hdfs-note" spellcheck="false" autocomplete="off">
+            <p class="field-note" id="hdfs-note">Enter the address of a file on the cluster. For a file on your computer, choose Upload .nt file.</p>
             <label for="graph-format">Format</label>
             <select id="graph-format"><option value="ntriples">N-Triples</option><option value="psparql_snapshot">PSParQL snapshot (manifest.json)</option></select>
           </div>
@@ -146,26 +151,27 @@
             <label for="graph-file" class="file-picker"><span class="ico document" aria-hidden="true"></span>
               <strong id="graph-filename">Choose one .nt file</strong><span id="file-limit"></span>
               <input id="graph-file" type="file" accept=".nt,application/n-triples,text/plain"></label>
-            <p class="field-note">Server storage is limited. Use a small graph for uploads.</p>
+            <p class="field-note">Upload one N-Triples file at a time. Use a small graph because server storage is limited.</p>
           </div>
         </div>
         <div id="compute-step" hidden>
           <p class="field-note" id="compute-note">The master node is included.</p>
           <div class="compute-inputs">
             <div><label for="node-count">Nodes</label><select id="node-count"></select></div>
-            <div><label for="thread-count">Compute threads per node</label><input id="thread-count" type="number" min="1" step="1"></div>
+            <div><label for="thread-count">Default threads per node</label><input id="thread-count" type="number" min="1" step="1"></div>
           </div>
           <div id="node-preview" class="nodes-preview" aria-label="Selected nodes"></div>
-          <details id="advanced"><summary>Per-node thread settings</summary><div id="node-overrides"></div></details>
+          <details id="advanced"><summary>Set threads for individual nodes</summary>
+            <p class="field-note">Leave a node’s field blank to use the default thread count.</p><div id="node-overrides"></div></details>
         </div>
         <div id="progress-step" hidden>
-          <div class="job-card"><span class="light" id="job-light"></span><div><h3 id="job-title"></h3><p id="job-description"></p></div></div>
+          <div class="job-card" role="status"><span class="light" id="job-light" aria-hidden="true"></span><div><h3 id="job-title"></h3><p id="job-description"></p></div></div>
           <progress id="job-progress" aria-label="File upload progress" hidden></progress>
         </div>
         <p id="form-error" class="form-error" role="alert" hidden></p>
         <div class="dialog-actions">
           <button type="button" id="back-step" class="button outline">Cancel</button>
-          <button type="submit" id="submit-step" class="button primary">Continue</button>
+          <button type="submit" id="submit-step" class="button primary">Choose compute settings</button>
         </div>
       </form>
     </div>
@@ -175,23 +181,23 @@
     <div class="dialog-heading"><h2 id="storage-title">Manage storage</h2><button id="close-storage" class="icon-button" aria-label="Close storage">×</button></div>
     <div class="dialog-inner">
       <div class="storage-summary" id="storage-summary"></div>
-      <p class="field-note">Eligible graphs are ordered by least recent query. Removing a graph frees its generated snapshots and keeps the original HDFS files.</p>
+      <p class="field-note">Databases are ordered by last use, oldest first. Removing a database frees its saved copies. Original HDFS files are not deleted.</p>
       <div id="storage-list"></div>
       <div id="confirm-remove" class="confirm-remove" hidden>
         <p id="remove-question"></p>
-        <div><button id="cancel-remove" class="button outline">Cancel</button><button id="remove" class="button danger">Remove snapshots</button></div>
+        <div><button id="cancel-remove" class="button outline">Cancel</button><button id="remove" class="button danger">Remove database</button></div>
       </div>
       <p id="storage-message" class="field-note" role="status"></p>
     </div>
   </dialog>
   <dialog id="pause-dialog" aria-labelledby="pause-title">
-    <div class="dialog-heading"><h2 id="pause-title">Pause database</h2>
-      <button id="close-pause" class="icon-button" aria-label="Close pause dialog">×</button></div>
+    <div class="dialog-heading"><h2 id="pause-title">Suspend database</h2>
+      <button id="close-pause" class="icon-button" aria-label="Close suspend dialog" title="Close suspend dialog">×</button></div>
     <div class="dialog-inner">
       <p id="pause-message" class="field-note"></p>
       <p id="pause-error" class="form-error" role="alert" hidden></p>
       <div class="dialog-actions"><button id="cancel-pause" class="button outline">Cancel</button>
-        <button id="confirm-pause" class="button primary">Pause database</button></div>
+        <button id="confirm-pause" class="button primary">Suspend database</button></div>
     </div>
   </dialog>
 </body>

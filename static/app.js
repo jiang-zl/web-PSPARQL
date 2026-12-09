@@ -18,12 +18,39 @@ const label = id => Object.prototype.hasOwnProperty.call(names,id) ? names[id] :
 const state = {resources: null, libraries: {}, current: "", workspaces: new Map(), online: false,
   scope: "", panel: "results", saved: null, historyRequest: 0, resourcesRequest: 0, graph: null,
   selectedRemoval: null, removing: false, importedGraph: null, pauseTarget: null, sessionAction: false};
-const phases = {ready:"Ready", queued:"Queued", loading:"Loading", encoding:"Encoding", validating:"Validating",
-  switching:"Switching", recovering:"Recovering", failed:"Failed", removed:"Removed", removing:"Removing", paused:"Paused"};
+const phases = {ready:"Ready", queued:"Queued", loading:"Loading", encoding:"Preparing Graph", validating:"Checking Files",
+  switching:"Updating", recovering:"Recovering", failed:"Unavailable", removed:"Removed", removing:"Removing", paused:"Suspended"};
 const busy = phase => phase && !["ready", "failed", "removed", "paused"].includes(phase);
 const key = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8,"0")).join("");
 const countText = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-const normalError = err => (err.code ? err.code + " · " : "") + err.message;
+const helpByCode = {
+  CONNECTION_ERROR: "The connection dropped. Try the same action again to check whether it completed.",
+  UPSTREAM_UNAVAILABLE: "The database engine could not be reached. Try again in a moment.",
+  ENGINE_UNAVAILABLE: "The engine for this database is not ready. Wait for it to recover, or ask the demo operator if it stays unavailable.",
+  ENGINE_RESTARTED: "The database engine restarted. Wait until the database is ready, then try again.",
+  DB_NOT_READY: "Wait until the database shows Ready. If it is suspended, select Resume.",
+  DB_BUSY: "The database is busy. Wait for the current query or update to finish, then try again.",
+  LOAD_IN_PROGRESS: "This database is already being loaded. Wait for that load to finish.",
+  VERSION_MISMATCH: "The database version changed. Refresh the status before trying again.",
+  QUEUE_FULL: "The server is handling too many queries. Try again in a moment.",
+  DATABASE_CAPACITY: "All database slots are in use. Suspend an idle database in Compute, then try again.",
+  GRAPH_QUOTA: "The graph exceeds available storage. Open Manage storage or choose a smaller graph.",
+  HDFS_ERROR: "The engine could not access HDFS. Check the file path and permissions, or ask the demo operator.",
+  INVALID_RDF: "The graph is not valid N-Triples. Check the .nt file and try again.",
+  INVALID_SNAPSHOT: "The database snapshot could not be read. Check that the path points to its manifest.json file.",
+  LOAD_FAILED: "The engine could not load the graph. Check the source file and try again.",
+  UPLOAD_NOT_FOUND: "The uploaded copy expired. Select the .nt file and upload it again.",
+  UPLOAD_IN_USE: "That upload is already being used. Wait for the current load or select the file again.",
+  QUERY_FAILED: "The engine could not finish this query. Try again or ask the demo operator if it keeps failing.",
+  PARSER_UNAVAILABLE: "The query parser is temporarily unavailable. Try again in a moment.",
+  UNSUPPORTED_QUERY: "This query uses a SPARQL feature the engine does not support. Try a SELECT WHERE query like the examples.",
+  RESULT_DECODE_FAILED: "The engine could not read the result values. Run the query again.",
+  RESULT_INCOMPLETE: "The result is incomplete. Run the query again.",
+  RESULT_UNAVAILABLE: "This result is no longer available. Run the query again to get a new result.",
+};
+function normalError(err) {
+  return (Object.hasOwn(helpByCode, err?.code) && helpByCode[err.code]) || err?.message || "Try again or ask the demo operator.";
+}
 const pageSize = 25;
 const compact = matchMedia("(max-width: 740px)");
 const terminal = new Set(["ready", "failed"]);
@@ -53,9 +80,8 @@ function execution(config) {
   if (!config) return "";
   const threads = new Set(config.placement.map(item => item.threads));
   const value = [...threads][0];
-  const text = threads.size > 1 ? "Mixed thread counts" : value + (value === 1 ? " thread/rank" : " threads/rank");
-  return config.nodes + (config.nodes === 1 ? " node" : " nodes") + " · " + config.ranks + " MPI " +
-    (config.ranks === 1 ? "rank" : "ranks") + " · " + text;
+  const text = threads.size > 1 ? "Thread counts vary by node" : value + (value === 1 ? " thread per node" : " threads per node");
+  return config.nodes + (config.nodes === 1 ? " node" : " nodes") + " · " + text;
 }
 function available(db) {
   return state.online && db?.status === "ready";
@@ -91,23 +117,54 @@ async function api(path, body, idem, signal) {
   return data;
 }
 
+function loadAction(db, job) {
+  if (job.load_id && state.graph?.job?.load_id === job.load_id) return state.graph.mode;
+  if (job.load_id && state.workspaces.get(db.database)?.resumeLoadId === job.load_id) return "resume";
+  return db.active_version && db.active_version === job.version ? "configure" : "import";
+}
+
+function loadFailure(db, job, action) {
+  if (action === "import" && db?.active_version && job.version && db.active_version !== job.version) {
+    return ["Using Previous Version", db.active_version];
+  }
+  const title = action === "configure" ? "Config Failed" : action === "resume" ? "Resume Failed" : "Database Not Loaded";
+  return [title, normalError(job.error)];
+}
+
+function loadProgress(job, action) {
+  if (action === "configure") return ["Applying Config", "Current queries finish first. The existing graph is then loaded on the selected nodes."];
+  if (action === "resume") return ["Resuming Database", "Loading the saved graph into memory. The database will be ready to query when this finishes."];
+  if (job.status === "queued") return ["Database Load Queued", "Waiting for the server to start the load."];
+  if (job.status === "encoding") return ["Preparing Graph", "Converting the RDF file into the engine’s graph format."];
+  if (job.status === "validating") return ["Checking Files", "Checking the database files before loading the graph."];
+  return ["Loading Database", "Preparing the graph on the selected nodes."];
+}
+
 function renderControls() {
   const db = selected(), valid = Boolean(state.resources);
   $("open-import").disabled = $("open-storage").disabled = !state.online || !valid;
   $("database").disabled = !state.resources?.databases.length;
   $("add-files").disabled = $("new-query").disabled = !db;
   const badge = $("db-status");
-  const phase = db?.status !== "ready" && busy(db?.load?.status) ? db.load.status : db?.status;
-  badge.textContent = phase ? phases[phase] || phase : state.online ? "Select a graph" : "Offline";
-  badge.dataset.kind = phase === "ready" ? "good" : phase === "failed" ? "bad" : phase ? "wait" : "";
+  const job = db?.load, loading = busy(job?.status);
+  const phase = state.online ? (db?.status !== "ready" && loading && db?.status !== "switching" ? job.status : db?.status) : null;
+  const action = job ? loadAction(db, job) : null;
+  badge.textContent = !state.online ? "Status Unknown" : loading && action === "resume" ? "Resuming"
+    : phase ? phases[phase] || "Updating" : "Select a database";
+  badge.dataset.kind = phase === "ready" ? "good" : phase === "failed" ? "bad" : busy(phase) ? "wait" : "";
   $("db-key").textContent = db?.database || "";
-  const detail = db?.load?.error;
-  const loading = busy(db?.load?.status);
-  $("load-notice").textContent = detail ? detail.message : loading
-    ? (phases[db.load.status] || "Graph job") + " · " + db.load.load_id : "";
-  $("load-notice").hidden = !detail && !loading;
+  const resumeError = db && state.workspaces.get(db.database)?.resumeError;
+  const feedback = state.online && db ? (loading ? loadProgress(job, action)
+    : resumeError && db.status === "paused" && resumeError.previousLoad === db.last_load_id
+    ? ["Resume Failed", resumeError.message]
+    : job?.status === "failed" ? loadFailure(db, job, action) : []) : [];
+  const update = feedback.join("\n");
+  if ($("load-notice").textContent !== update) $("load-notice").textContent = update;
+  $("load-notice").hidden = !update;
   const cluster = state.resources?.cluster;
   $("open-config").textContent = db?.status === "paused" ? "Resume" : "Configure";
+  $("open-config").title = db?.status === "paused" ? "Load the saved graph and make this database queryable"
+    : "Change the nodes and threads used by this database";
   $("open-config").disabled = !state.online || !["ready","paused"].includes(db?.status) || loading || !cluster?.max_nodes || state.sessionAction;
   $("pause-graph").hidden = !db?.can_pause;
   $("pause-graph").disabled = !state.online || state.sessionAction;
@@ -116,11 +173,14 @@ function renderControls() {
   const allocated = known ? Math.min(nodes, db.execution?.nodes || 0) : 0;
   $("node-share").textContent = known && nodes ? allocated + "/" + nodes : "—";
   $("node-grid").replaceChildren(...Array.from({length:nodes}, (_, i) => el("span", i < allocated ? "active" : "")));
-  $("compute-status").textContent = execution(db?.execution) || (loading ? "Starting MPI workers…" :
-    db?.status === "paused" ? "Snapshot saved. Resume to query." : "Select a ready database.");
+  $("compute-status").textContent = !state.online ? "Compute status is unavailable while disconnected."
+    : execution(db?.execution) || (loading ? "The node allocation will appear when the database is ready."
+    : db?.status === "paused" ? "Data is saved. Select Resume to query again."
+    : db?.status === "recovering" ? "Restoring the saved graph."
+    : "Select a ready database to see its node allocation.");
   $("compute-status").title = db?.execution?.placement.map(item => item.host + " · " + item.threads + " threads").join("\n") || "";
   const resident = state.resources?.resident;
-  $("resident-status").textContent = resident ? resident.used + " of " + resident.limit + " resident slots" : "";
+  $("resident-status").textContent = resident ? resident.used + " / " + resident.limit + " database slots in use" : "";
   const store = state.resources?.storage;
   const used = store ? store.used_bytes * 100 / store.limit_bytes : 0;
   $("storage-meter").value = used;
@@ -128,7 +188,7 @@ function renderControls() {
   $("storage-caption").textContent = store
     ? fmtSize(store.used_bytes) + " / " + fmtSize(store.limit_bytes) + (store.unmeasured_snapshots ? " measured" : " used")
     : "Capacity unavailable";
-  $("editor-target").textContent = db ? label(db.database) : "";
+  $("editor-target").textContent = db ? "Database · " + label(db.database) : "";
   $("sparql").disabled = !db;
   $("next-step").hidden = !(db && available(db) && db.database === state.importedGraph);
   renderRunButton();
@@ -151,17 +211,19 @@ async function refresh() {
     const signature = options.join();
     if ($("database").dataset.options !== signature) {
       $("database").replaceChildren(...options.map(name => new Option(label(name), name)));
-      if (!options.length) $("database").append(new Option("No imported graphs", ""));
+      if (!options.length) $("database").append(new Option("No databases loaded", ""));
       $("database").dataset.options = signature;
     }
     $("database").value = state.current;
   } catch (error) {
     if (id !== state.resourcesRequest) return;
     state.online = false;
-    notice(error.status === 404 ? "Update the configured PSParQL API to use this workspace." : normalError(error));
+    notice(error.status === 404 ? "This demo cannot read the database status. Ask the demo operator to check the server version." : normalError(error));
   }
   $("api-light").dataset.state = state.online ? "online" : "offline";
-  $("api-state").textContent = state.online ? "Engine connected" : "Engine unavailable";
+  const indicator = $("api-state");
+  const message = state.online ? "Database Engine Connected" : "Database Engine Unavailable";
+  if (indicator.textContent !== message) indicator.textContent = message;
   if (syncResult()) renderResults();
   renderControls();
   if ($("storage-dialog").open && !state.removing) renderStorage();
@@ -220,6 +282,7 @@ function renderLibrary() {
     }, "preset");
     b.className = "preset";
     b.disabled = !selected();
+    b.title = "Open " + item.file + " in the editor";
     b.setAttribute("aria-current", w.file === item.file && w.original === item.text ? "true" : "false");
     const copy = el("span");
     copy.append(el("span", "preset-name", item.file));
@@ -229,7 +292,8 @@ function renderLibrary() {
     b.append(icon, copy);
     return b;
   }));
-  if (!items.length) list.append(el("p","library-empty","Add .rq or .sparql files for this database."));
+  if (!items.length) list.append(el("p","library-empty", w.library === "files"
+    ? "Add .rq or .sparql files to save them in this browser for this database." : "No example queries are available."));
 }
 function showDraft() {
   const w = work();
@@ -280,7 +344,8 @@ async function addQueries(event) {
   if (name !== state.current) return;
   const skipped = imports.length - valid.length;
   const message = skipped ? " " + skipped + " skipped. Use non-empty .rq or .sparql files up to 1 MiB." : "";
-  $("file-message").textContent = valid.length + " file(s) added." + message + (persisted ? "" : " Files are kept in this tab.");
+  $("file-message").textContent = (valid.length ? valid.length + (valid.length === 1 ? " query file added." : " query files added.") : "No query files added.")
+    + message + (valid.length && !persisted ? " These files are available only in this tab." : "");
   $("file-message").hidden = false;
   if (!valid.length) return;
   w.library = "files";
@@ -288,10 +353,23 @@ async function addQueries(event) {
   edit(valid[0].file, valid[0].text);
 }
 
+function queryBlocked(db) {
+  if (!state.online) return "Waiting for the database engine connection.";
+  if (!db) return "Load or select a database to run a query.";
+  if (db.status === "paused") return "Select Resume in Compute to query this database.";
+  if (db.status === "failed" || db.status === "removed") return "Load this database again or select a ready database.";
+  if (db.status !== "ready") return "Wait until this database shows Ready.";
+  return "";
+}
+
 function renderRunButton() {
   const w = work(), running = Boolean(w.pending && w.run === w.pending);
+  const hint = w.pending ? running ? "" : "A query is already running on this database."
+    : queryBlocked(selected()) || (!w.text.trim() ? "Enter a SELECT WHERE query or choose an example." : "");
   $("run").disabled = !available(selected()) || !w.text.trim() || Boolean(w.pending);
-  $("run").title = w.pending && !running ? "Another query is running on this database." : "";
+  $("run").title = hint || "Run the query shown in the editor";
+  $("run-hint").textContent = hint;
+  $("run-hint").hidden = !hint;
   $("run").classList.toggle("busy", running);
   $("run-text").textContent = running ? "Running…" : "Run query";
 }
@@ -370,7 +448,7 @@ async function restoreResult(w, result, id, db) {
       w.recent.delete(result.selection);
       if (loadLocal(result.selection, null) === id) saveLocal(result.selection, null);
       w.run = null;
-    } else Object.assign(result, {phase:"failed", error:normalError(error)});
+    } else Object.assign(result, {phase:"failed", errorTitle:"Saved Result Unavailable", error:normalError(error)});
   } finally {
     delete result.controller;
   }
@@ -396,12 +474,13 @@ function renderResults() {
     $("download").download = data.query_id + ".json";
   }
   const target = $("result-content");
-  if (!result) return showEmpty(target, "No result for this query", "Run a SELECT query to see its matches.");
+  if (!result) return showEmpty(target, "No Results Yet", "Run this query to see its matching rows.");
   if (result.phase === "loading" || result.phase === "running") {
-    const title = state.saved || result.phase === "loading" ? "Opening saved result" : "Running query";
-    return showEmpty(target, title, "Waiting for PSParQL…", "busy");
+    if (result.openingError) return showEmpty(target, "Opening Query Error", "Reading the error recorded for this query.", "busy");
+    if (result.phase === "loading") return showEmpty(target, "Opening Saved Result", "Reading the result without rerunning the query.", "busy");
+    return showEmpty(target, "Running Query", "Results will appear when the query finishes.", "busy");
   }
-  if (result.error) return showEmpty(target, "Query unavailable", result.error, "error");
+  if (result.error) return showEmpty(target, result.errorTitle, result.error, "error");
   const total = data.results?.length;
   if (total === undefined) return showEmpty(target, "Count-only query", "This run saved the match count.");
   if (!total) return showEmpty(target, "No matches", "The query completed with zero matching records.");
@@ -439,7 +518,8 @@ async function runQuery() {
     Object.assign(run, {phase:"done", data});
     w.retry = null;
   } catch (error) {
-    Object.assign(run, {phase:"failed", error:normalError(error)});
+    const errorTitle = error.code === "INVALID_SPARQL" ? "Query Syntax Error" : "Query Execute Failed";
+    Object.assign(run, {phase:"failed", errorTitle, error:normalError(error)});
     w.retry = transient.has(error.code) ? {intent, idem} : null;
     if ([404,409,503].includes(error.status)) refresh();
   }
@@ -448,13 +528,13 @@ async function runQuery() {
     renderRunButton();
     if (w.run === run) {
       renderResults();
-      $("result-status").textContent = run.error || "Query completed. " + run.data.match_count + " matches.";
+      $("result-status").textContent = run.error ? run.errorTitle + ". " + run.error : "Query completed. " + run.data.match_count + " matches.";
     }
   }
 }
 async function history() {
   const request = ++state.historyRequest, target = $("history-list");
-  showEmpty(target, "Loading history", "Reading shared query records…", "busy");
+  showEmpty(target, "Loading Query History", "Reading recent queries from the server.", "busy");
   try {
     const data = await api("history/");
     if (request !== state.historyRequest) return;
@@ -463,9 +543,11 @@ async function history() {
       const row = el("div","history-row"), detail = el("div");
       detail.append(el("strong","",item.label || "SPARQL query"), el("p","",[
         label(item.database), dateTime(item.completed_at), execution(item.execution)].filter(Boolean).join(" · ")));
-      const metric = item.status === "failed" ? "Failed" : countText(item.match_count) + " matches";
-      row.append(detail, el("span","history-number",metric), button("View", () => openHistory(item)));
-      row.lastElementChild.setAttribute("aria-label", "View " + (item.label || "SPARQL query") + " on " + item.database);
+      const failed = item.status === "failed";
+      const metric = failed ? "Query Execute Failed" : countText(item.match_count) + " matches";
+      const view = failed ? "View error" : "View result";
+      row.append(detail, el("span","history-number",metric), button(view, () => openHistory(item)));
+      row.lastElementChild.setAttribute("aria-label", view + " for " + (item.label || "SPARQL query") + " on " + label(item.database));
       return row;
     }));
   } catch (error) {
@@ -473,16 +555,21 @@ async function history() {
   }
 }
 async function openHistory(item) {
-  const result = {phase:"running", title:"Saved result · " + label(item.database) + " · " + (item.label || "SPARQL query")};
+  const failed = item.status === "failed";
+  const result = {phase:"loading", openingError:failed,
+    title:[failed ? "Saved query error" : "Saved result", label(item.database), item.label || "SPARQL query"].join(" · ")};
   state.saved = result;
   state.panel = "results";
   work().page = 0;
   renderResults();
   try {
     const data = await api("query/?query_id=" + encodeURIComponent(item.query_id));
-    if (data.status !== "succeeded") throw new Error(data.error?.message || "This query failed.");
-    Object.assign(result, {phase:"done", data});
-  } catch (error) { Object.assign(result, {phase:"failed", error:normalError(error)}); }
+    if (data.status === "failed") Object.assign(result, {phase:"failed", errorTitle:"Query Execute Failed", error:normalError(data.error)});
+    else if (data.status === "succeeded") Object.assign(result, {phase:"done", data});
+    else throw new Error("This query has no saved result.");
+  } catch (error) {
+    Object.assign(result, {phase:"failed", errorTitle:failed ? "Query Error Details Unavailable" : "Saved Result Unavailable", error:normalError(error)});
+  }
   if (state.saved === result) renderResults();
 }
 
@@ -506,8 +593,9 @@ function graphStep(step) {
   $("steps").hidden = g.mode === "configure";
   $("back-step").hidden = step === "progress";
   $("back-step").textContent = step === "compute" && g.mode === "import" ? "Back" : "Cancel";
-  $("submit-step").textContent = step === "source" ? "Continue" : step === "compute"
-    ? (g.mode === "import" ? "Start import" : "Apply configuration") : "Continue in background";
+  $("submit-step").textContent = step === "source" ? "Choose compute settings" : step === "compute"
+    ? (g.mode === "import" ? "Load database" : "Apply config") : "Continue in background";
+  $("close-graph").title = step === "progress" ? "Close this window. The operation continues on the server." : "Close database setup";
   formError("");
 }
 function setupCompute(old) {
@@ -517,7 +605,7 @@ function setupCompute(old) {
   counts.replaceChildren(...Array.from({length:cluster.max_nodes}, (_,i) =>
     new Option(String(i+1) + (i === 0 ? " node" : " nodes"), String(i+1))));
   counts.value = n;
-  const first = old?.placement[0]?.threads || cluster.default_threads;
+  const first = old?.placement[0]?.threads ?? cluster.default_threads_per_node ?? cluster.default_threads ?? 1;
   $("thread-count").value = Math.min(first, cluster.max_threads_per_node);
   $("thread-count").max = cluster.max_threads_per_node;
   const overrides = state.graph.overrides;
@@ -568,8 +656,8 @@ function showGraph(mode) {
   $("file-limit").textContent = fmtSize(state.resources.upload_limit_bytes) + " maximum";
   $("dialog-title").textContent = mode === "configure" ? "Configure " + label(db.database) : "Load Your Graph-Database";
   $("compute-note").textContent = mode === "configure"
-    ? "Applies to this shared database after its current queries finish."
-    : "One MPI rank per node. The master node is included.";
+    ? "These settings apply to this shared database. Current queries finish first, then the same graph is loaded on the selected nodes."
+    : "Choose the nodes and threads that will run queries. The master node is included in the node count.";
   sourceMode("hdfs");
   setupCompute(mode === "configure" ? db.execution : null);
   graphStep(mode === "configure" ? "compute" : "source");
@@ -592,8 +680,8 @@ function sourceValue() {
   return file;
 }
 function showJob(title, note, phase) {
-  $("job-title").textContent = title;
-  $("job-description").textContent = note;
+  if ($("job-title").textContent !== title) $("job-title").textContent = title;
+  if ($("job-description").textContent !== note) $("job-description").textContent = note;
   $("job-light").dataset.state = phase;
 }
 function upload(file) {
@@ -619,18 +707,22 @@ function applyJob(job) {
   const g = state.graph;
   g.job = job;
   if (job.status === "ready") {
-    showJob(g.mode === "import" ? "Graph ready" : "Configuration applied", label(g.name), "ready");
+    showJob(g.mode === "import" ? "Database Ready" : "Config Applied",
+      g.mode === "import" ? "Open the query editor to choose an example, add query files, or write a query."
+        : "New queries will use the updated node and thread settings.", "ready");
     $("submit-step").textContent = g.mode === "import" ? "Open query editor" : "Done";
     if (g.mode === "import") {
       state.importedGraph = g.name;
       if ($("graph-dialog").open && state.resources?.databases.some(db => db.database === g.name)) choose(g.name);
     }
   } else if (job.status === "failed") {
-    showJob(g.mode === "import" ? "Import failed" : "Configuration failed",
-            job.error ? normalError(job.error) : "PSParQL could not finish the job.", "failed");
+    const db = state.online ? state.resources?.databases.find(db => db.database === g.name) : null;
+    const [title, note] = loadFailure(db, job, g.mode);
+    showJob(title, note, title === "Using Previous Version" ? "retained" : "failed");
     $("submit-step").textContent = "Done";
   } else {
-    showJob((phases[job.status] || job.status) + " · " + label(g.name), job.load_id, job.status);
+    const [title, note] = loadProgress(job, g.mode);
+    showJob(title, label(g.name) + "\n" + note, job.status);
   }
 }
 async function submitGraph(event) {
@@ -639,24 +731,25 @@ async function submitGraph(event) {
   if (g.submitting) return;
   if (g.step === "progress") {
     $("graph-dialog").close();
-    if (g.job?.status === "ready") {
+    if (g.mode === "import" && g.job?.status === "ready") {
       choose(g.name);
       $("library-panel").open = true;
-      $("add-files").focus();
+      $("sparql").focus();
     }
     return;
   }
+  let failureTitle = "";
   try {
     if (g.step === "source") {
       sourceValue();
       const resident = state.resources.resident;
       const active = state.resources.databases.find(db => db.database === g.name);
       if ((!active?.active_version || active.status === "paused") && resident.used >= resident.limit)
-        throw Error("All resident slots are in use. Pause an idle database in the Compute panel, then retry.");
+        throw Object.assign(Error(), {code:"DATABASE_CAPACITY"});
       graphStep("compute");
-      $("compute-note").textContent = state.resources.databases.some(db => db.database === g.name && db.active_version)
-        ? "Imports a new version of " + label(g.name) + ". Current queries finish before the switch."
-        : "One MPI rank per node. The master node is included.";
+      $("compute-note").textContent = active?.active_version
+        ? "You are loading a new version of " + label(g.name) + ".\nCurrent version: " + active.active_version + "\nThe version changes only if the new graph is ready."
+        : "Choose the nodes and threads that will run queries. The master node is included in the node count.";
       $("node-count").focus();
       return;
     }
@@ -667,6 +760,7 @@ async function submitGraph(event) {
     } else {
       let source = sourceValue();
       if (source instanceof File) {
+        failureTitle = "Upload Failed";
         g.submitting = true;
         graphStep("progress");
         setGraphBusy(true);
@@ -678,18 +772,20 @@ async function submitGraph(event) {
     g.submitting = true;
     graphStep("progress");
     setGraphBusy(true);
-    showJob("Submitting job", "Contacting PSParQL…", "queued");
+    failureTitle = g.mode === "configure" ? "Config Failed" : "Could Not Start Database Load";
+    showJob(g.mode === "configure" ? "Sending Config" : "Starting Database Load", "Waiting for the server to accept the request.", "queued");
     const intent = JSON.stringify(body);
     const idem = g.retry?.intent === intent ? g.retry.idem : key();
     g.retry = {intent, idem};
     const result = await api(g.mode === "configure" ? "configure/" : "load_db/", body, idem);
+    if (result.status === "failed") await refresh();
     applyJob(result);
-    await refresh();
+    if (result.status !== "failed") await refresh();
     if (selected()?.database !== g.name && state.resources?.databases.some(db => db.database === g.name)) choose(g.name);
   } catch (error) {
     graphStep(g.step === "source" ? "source" : "compute");
     if (["UPLOAD_NOT_FOUND", "UPLOAD_IN_USE"].includes(error.code)) g.upload = null;
-    formError(normalError(error));
+    formError((failureTitle ? failureTitle + ". " : "") + normalError(error));
   } finally {
     g.submitting = false;
     setGraphBusy(false);
@@ -703,25 +799,28 @@ function renderStorage() {
   const report = state.resources;
   if (!report) return;
   const storage = report.storage;
-  const summary = [fmtSize(storage.used_bytes) + " of " + fmtSize(storage.limit_bytes) + " snapshot quota",
-                   fmtSize(storage.free_staging_bytes) + " available for staging"];
-  if (storage.unmeasured_snapshots) summary.push(storage.unmeasured_snapshots + " snapshot size(s) pending");
-  if (storage.pending_cleanup) summary.push(storage.pending_cleanup + " graph(s) being removed");
+  const summary = [fmtSize(storage.used_bytes) + " used of " + fmtSize(storage.limit_bytes) + " for saved databases",
+                   fmtSize(storage.free_staging_bytes) + " free for temporary files"];
+  if (storage.unmeasured_snapshots) summary.push("Some database sizes are not known yet.");
+  if (storage.pending_cleanup) summary.push("Removal is in progress. Space is reclaimed after cleanup.");
   $("storage-summary").replaceChildren(...summary.map(s => el("span","",s)));
   const graphs = report.databases.filter(db => db.active_version);
   const rows = graphs.map(db => {
     const row = el("div","storage-row"), detail = el("div");
     detail.append(el("strong","",label(db.database)),
                   el("p","",[fmtSize(db.size_bytes), db.last_used ? "Last query " + dateTime(db.last_used) : "No recorded query"].join(" · ")));
-    const reason = db.pinned ? "Protected" : db.removable ? "Review" : "In use";
+    const reason = db.pinned ? "Protected" : db.removable ? "Review removal" : "In use";
     const review = button(reason, () => {
       state.selectedRemoval = db;
-      $("remove-question").textContent = "Remove generated snapshots for " + label(db.database) + " (" + fmtSize(db.size_bytes) + ")?";
+      $("remove-question").textContent = "Remove " + label(db.database) + " from this demo? You will need to load it again to run queries. Original HDFS files are kept.";
       $("confirm-remove").hidden = false;
       $("cancel-remove").focus();
     });
     review.disabled = !state.online || !db.removable;
     review.setAttribute("aria-label", reason + " " + db.database);
+    review.title = db.pinned ? "This database is protected and cannot be removed here."
+      : db.removable ? "Review what will be removed before confirming."
+      : "Wait for this database to finish its current operation.";
     row.append(detail,review);
     return row;
   });
@@ -729,7 +828,7 @@ function renderStorage() {
   // Keep keyboard focus on the graph management control during background polling.
   const focus = list.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
   list.replaceChildren(...rows);
-  if (!rows.length) list.append(el("p","field-note","No loaded graphs to remove."));
+  if (!rows.length) list.append(el("p","field-note","No loaded databases to remove."));
   if (focus) [...list.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === focus)?.focus();
 }
 async function removeGraph() {
@@ -744,7 +843,7 @@ async function removeGraph() {
     $("confirm-remove").hidden = true;
     state.selectedRemoval = null;
   } catch (err) {
-    $("storage-message").textContent = normalError(err);
+    $("storage-message").textContent = "Remove Failed. " + normalError(err);
     $("confirm-remove").hidden = true;
     state.selectedRemoval = null;
   } finally {
@@ -757,19 +856,22 @@ async function removeGraph() {
 async function changeSession(pause) {
   const db = pause ? state.pauseTarget : selected();
   if (!db || state.sessionAction) return;
+  const w = work(db.database);
+  if (!pause) w.resumeError = null;
   state.sessionAction = true;
   $("confirm-pause").disabled = true;
   renderControls();
   try {
-    await api(pause ? "pause/" : "configure/", {database:db.database, version:db.active_version});
+    const job = await api(pause ? "pause/" : "configure/", {database:db.database, version:db.active_version});
     if (pause) $("pause-dialog").close();
+    else w.resumeLoadId = job.load_id;
     await refresh();
   } catch (error) {
     if (pause) {
-      $("pause-error").textContent = normalError(error);
+      $("pause-error").textContent = "Suspend Failed. " + normalError(error);
       $("pause-error").hidden = false;
     } else {
-      notice(normalError(error));
+      w.resumeError = {previousLoad:db.last_load_id, message:normalError(error)};
     }
   } finally {
     state.sessionAction = false;
@@ -821,8 +923,8 @@ $("open-config").onclick = () => selected()?.status === "paused" ? changeSession
 $("pause-graph").onclick = () => {
   state.pauseTarget = selected();
   $("pause-error").hidden = true;
-  $("pause-message").textContent = "Pause " + label(state.pauseTarget.database) +
-    " to free an MPI slot. The snapshot stays available and anyone in this workspace can resume it.";
+  $("pause-message").textContent = "Suspend " + label(state.pauseTarget.database) +
+    " to free its compute resources. Its data stays saved, but queries cannot run until someone selects Resume.";
   $("pause-dialog").showModal();
   $("cancel-pause").focus();
 };
@@ -856,7 +958,6 @@ async function start() {
     const config = await response.json();
     state.libraries = config.libraries;
     state.scope = "web-psparql:" + config.endpoint;
-    $("endpoint").textContent = config.endpoint;
     state.current = loadLocal(":selected", "");
     showDraft();
     await refresh();
@@ -866,9 +967,12 @@ async function start() {
       setTimeout(poll, state.resources?.databases.some(d => busy(d.load?.status) || d.status === "recovering") ? 2000 : 7000);
     }
     setTimeout(poll,2000);
-  } catch (error) {
-    notice(normalError(error));
-    showEmpty($("result-content"), "Workbench unavailable", "Reload the page to reconnect.", "error");
+  } catch {
+    $("api-state").textContent = "Workbench Unavailable";
+    $("api-light").dataset.state = "offline";
+    $("refresh").onclick = () => window.location.reload();
+    notice("The workbench could not start. Reload the page to try again.");
+    showEmpty($("result-content"), "Workbench Unavailable", "Reload the page to reconnect.", "error");
   }
 }
 start();

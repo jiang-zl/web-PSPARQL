@@ -36,13 +36,12 @@ code, pre, kbd, .cursor, .language { font-family: var(--mono); }
 .network-mark::before, .network-mark::after { content: ""; position: absolute; width: 24px; height: 2px; background: currentColor; left: 4px; top: 16px; transform-origin: left; }
 .network-mark::before { transform: rotate(-26deg); } .network-mark::after { transform: rotate(24deg); }
 .connection { gap: 8px; font-size: 12px; color: #e1eadf; }
-.connection code { color: #c3d2c5; font-size: 11px; padding-left: 12px; margin-left: 4px; border-left: 1px solid #466054; }
 .light, .badge::before { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #a8b5a7; flex-shrink: 0; }
 .light[data-state="online"] { background: #b8ea89; box-shadow: 0 0 0 3px #b8ea8918; }
 .light[data-state="offline"] { background: #efaa82; }
 .icon-button { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; border: 1px solid var(--stroke); border-radius: 5px; background: var(--card); font: 22px/1 var(--sans); }
 .icon-button:hover:not(:disabled) { background: var(--wash); }
-.icon-button.inverse { width: 30px; height: 30px; border-color: #4b6558; background: transparent; color: #dce5d6; margin-left: 4px; font-size: 19px; }
+.icon-button.inverse { width: 30px; height: 30px; flex-shrink: 0; border-color: #4b6558; background: transparent; color: #dce5d6; margin-left: 4px; font-size: 19px; }
 .icon-button.inverse:hover { background: #304d40; }
 .page-heading { align-items: flex-start; justify-content: space-between; margin: 30px 0 23px; gap: 14px; }
 .page-title { min-width: 0; margin: 0; }
@@ -130,6 +129,7 @@ summary::-webkit-details-marker { display: none; }
 .syn-keyword { color: #d5ef9d; font-weight: 600; } .syn-var { color: #9fdbdc; }
 .syn-iri { color: #e5c79b; } .syn-term { color: #c2d0ee; } .syn-comment { color: #9cae9d; font-style: italic; }
 .editor-actions { justify-content: space-between; padding: 10px 17px; border-top: 1px solid #3d5548; background: #1d3a30; min-height: 55px; }
+.run-hint { padding: 0 17px 10px; color: #d0dfcc; background: #1d3a30; font-size: 12px; }
 .cursor { font-size: 11px; color: #bdcdbb; }
 .run-group { gap: 11px; }.run-group kbd { font-size: 11px; color: #b5c8b1; }
 .run { color: #183322; background: var(--lime); padding: 7px 14px; }
@@ -221,10 +221,13 @@ progress.attention::-webkit-progress-value { background: #b27436; } progress.att
 .nodes-preview { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0; }
 .nodes-preview span { padding: 4px 6px; border-radius: 4px; background: #edf3e5; color: #365c41; font: 11px var(--mono); }
 #advanced { border-top: 1px solid var(--stroke); padding-top: 10px; font-size: 13px; }
+#compute-note { white-space: pre-line; overflow-wrap: anywhere; }
 #node-overrides { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; }
 #node-overrides label { font: 11px var(--mono); }
 .job-card { display: flex; gap: 12px; align-items: center; background: #f0f4e9; padding: 16px; border-radius: 6px; }
-.job-card .light { background: #639664; }.job-card .light[data-state="failed"] { background: #b75c43; }
+.job-card .light[data-state="ready"] { background: #639664; }
+.job-card .light[data-state="retained"] { background: #a97b38; }
+.job-card .light[data-state="failed"] { background: #b75c43; }
 .job-card h3 { font-size: 15px; margin: 0 0 5px; }
 .job-card p { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; font-size: 12px; }
 #job-progress { height: 9px; margin-top: 12px; }
@@ -241,7 +244,7 @@ progress.attention::-webkit-progress-value { background: #b27436; } progress.att
 }
 @media (max-width: 740px) {
   .mast-inner, .shell { padding-inline: 15px; }.mast-inner { height: 53px; }.identity { gap: 8px; }.identity strong { font-size: 22px; }
-  .product, .connection code { display: none; }.page-heading { flex-wrap: wrap; margin: 20px 0 15px; }
+  .product { display: none; }.page-heading { flex-wrap: wrap; margin: 20px 0 15px; }
   .page-title { flex-basis: 100%; }
   .page-heading .button { padding: 7px 11px; }.layout { grid-template-columns: minmax(0,1fr); gap: 14px; }
   .db-section { padding: 12px 15px; display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: 4px 16px; }
