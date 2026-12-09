@@ -25,10 +25,10 @@ code, pre, kbd, .cursor, .language { font-family: var(--mono); }
 .page-heading, .db-meta, .result-tools, .run-group, .editor-actions, .editor-tabbar, .editor-tab,
 .pagination, .page-buttons, .dialog-heading, .dialog-heading h2, .dialog-actions { display: flex; align-items: center; }
 .mast-inner { height: 61px; justify-content: space-between; gap: 18px; }
-.identity { gap: 12px; white-space: nowrap; }
+.identity { gap: 12px; min-width: 0; white-space: nowrap; }
 .identity strong { font: 730 26px/1 var(--display); letter-spacing: -1.6px; }
-.product { font: 12px/1 var(--mono); border-left: 1px solid #496358; padding: 5px 0 5px 16px; color: #c6d6c9; }
-.network-mark { display: inline-block; position: relative; width: 31px; height: 31px; color: var(--lime); }
+.product { font: 12px/1.35 var(--mono); border-left: 1px solid #496358; padding: 5px 0 5px 16px; color: #c6d6c9; white-space: normal; }
+.network-mark { display: inline-block; position: relative; width: 31px; height: 31px; flex-shrink: 0; color: var(--lime); }
 .network-mark i { position: absolute; border-radius: 50%; width: 8px; height: 8px; background: currentColor; z-index: 1; }
 .network-mark i:nth-child(1) { left: 0; top: 13px; }
 .network-mark i:nth-child(2) { left: 22px; top: 2px; }
@@ -43,11 +43,15 @@ code, pre, kbd, .cursor, .language { font-family: var(--mono); }
 .icon-button:hover:not(:disabled) { background: var(--wash); }
 .icon-button.inverse { width: 30px; height: 30px; flex-shrink: 0; border-color: #4b6558; background: transparent; color: #dce5d6; margin-left: 4px; font-size: 19px; }
 .icon-button.inverse:hover { background: #304d40; }
-.page-heading { align-items: flex-start; justify-content: space-between; margin: 30px 0 23px; gap: 14px; }
-.page-title { min-width: 0; margin: 0; }
-.page-subtitle { margin-top: 7px; color: var(--muted); font-size: clamp(15px, 1.25vw, 18px); line-height: 1.55; }
+.page-heading { justify-content: space-between; margin: 30px 0 23px; gap: 14px; }
+.page-title {
+  min-width: 0; max-inline-size: 49ch;
+  font-size: clamp(25px, 2.7vw, 38px); line-height: 1.16; font-weight: 750;
+  letter-spacing: -.043em; text-wrap: balance;
+}
+.paper-name { color: var(--green); }
+.paper-term { white-space: nowrap; }
 h1, h2, p { margin: 0; } h1, h2 { font-family: var(--display); }
-h1 { font-size: clamp(22px, 2.05vw, 30px); line-height: 1.3; font-weight: 750; letter-spacing: -.055em; }
 .button { justify-content: center; display: inline-flex; gap: 8px; border: 1px solid transparent; border-radius: 6px; padding: 9px 14px; font-size: 13px; line-height: 1.5; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .outline { border-color: #aebbad; background: var(--card); }
 .outline:hover, .new-query:hover { background: var(--wash); border-color: #91aa8d; }
